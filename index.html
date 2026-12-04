@@ -216,6 +216,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         const FONT_STYLES = { 'style1': { font: "'Ma Shan Zheng', cursive", spacing: "4px", shadow: "2px 2px 8px rgba(180,50,50,0.8)", transform: "none" }, 'style2': { font: "'Cinzel', serif", spacing: "6px", shadow: "0 0 20px rgba(255,215,0,0.5)", transform: "none" }, 'style3': { font: "'Great Vibes', cursive", spacing: "1px", shadow: "0 0 15px rgba(255,200,255,0.7)", transform: "none" }, 'style4': { font: "'Monoton', cursive", spacing: "1px", shadow: "0 0 10px #fff", transform: "none" }, 'style5': { font: "'Abril Fatface', cursive", spacing: "0px", shadow: "0 5px 15px rgba(0,0,0,0.8)", transform: "none" } };
 
         let db;
+        const SESSION_PHOTOS = [];   // 本次打开页面后新增的照片（内存副本，IndexedDB 不可用时也能导出）
         function initDB() { if(EXPORTED_DATA) return Promise.resolve(null); return new Promise(r=>{const q=indexedDB.open(DB_NAME,1);q.onupgradeneeded=e=>{const d=e.target.result;if(!d.objectStoreNames.contains('photos'))d.createObjectStore('photos',{keyPath:"id"});if(!d.objectStoreNames.contains('music'))d.createObjectStore('music',{keyPath:"id"})};q.onsuccess=e=>{db=e.target.result;r(db)};q.onerror=()=>r(null)});}
         function savePhotoToDB(b){if(!db)return null;const t=db.transaction('photos',"readwrite");const i=Date.now()+Math.random().toString();t.objectStore('photos').add({id:i,data:b});return i;}
         function loadPhotosFromDB(){if(EXPORTED_DATA) return Promise.resolve(EXPORTED_DATA.photos || []); if(!db)return Promise.resolve([]); return new Promise(r=>{db.transaction('photos',"readonly").objectStore('photos').getAll().onsuccess=e=>r(e.target.result)});}
@@ -556,7 +557,7 @@ window.addEventListener('keydown', (e) => {
 
         window.setupEvents=()=>{
             window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);composer.setSize(window.innerWidth,window.innerHeight)});
-            document.getElementById('file-input').addEventListener('change',e=>{Array.from(e.target.files).forEach(f=>{const r=new FileReader();r.onload=ev=>{const i=new Image();i.src=ev.target.result;i.onload=()=>{const id=savePhotoToDB(ev.target.result);createPhotoTexture(ev.target.result,id)}};r.readAsDataURL(f)})});
+            document.getElementById('file-input').addEventListener('change',e=>{Array.from(e.target.files).forEach(f=>{const r=new FileReader();r.onload=ev=>{const i=new Image();i.src=ev.target.result;i.onload=()=>{SESSION_PHOTOS.push(ev.target.result);const id=savePhotoToDB(ev.target.result);createPhotoTexture(ev.target.result,id)}};r.readAsDataURL(f)})});
             document.getElementById('music-input').addEventListener('change',e=>{const f=e.target.files[0];if(f){saveMusicToDB(f);bgmAudio.src=URL.createObjectURL(f);bgmAudio.play().then(()=>{isMusicPlaying=true;updatePlayBtnUI(true)}).catch(console.error)}});
             
             // 键盘交互
@@ -733,12 +734,17 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
                 if (EXPORTED_DATA) {
                     list = (EXPORTED_DATA.photos || []).map(p => (typeof p === 'string' ? p : p.data));
                 } else if (db) {
-                    list = await new Promise(r => {
-                        const q = db.transaction('photos', 'readonly').objectStore('photos').getAll();
-                        q.onsuccess = e => r((e.target.result || []).map(x => x.data));
-                        q.onerror = () => r([]);
-                    });
+                    try {
+                        list = await new Promise(r => {
+                            const q = db.transaction('photos', 'readonly').objectStore('photos').getAll();
+                            q.onsuccess = e => r((e.target.result || []).map(x => x.data));
+                            q.onerror = () => r([]);
+                        });
+                    } catch (e) { console.warn('db read failed', e); list = []; }
                 }
+                // 合并本次会话内存里的照片：浏览器禁用了 IndexedDB 时也不会丢
+                for (const d of SESSION_PHOTOS) { if (list.indexOf(d) < 0) list.push(d); }
+                if (list.length === 0 && !confirm('当前没有任何照片，导出的分享页会是空的。\n\n确定要继续吗？（建议先点「+ 上传照片」加几张）')) return;
                 const photos = [];
                 for (let i = 0; i < list.length; i++) {
                     setB('⏳ 压缩照片 ' + (i + 1) + '/' + list.length);
