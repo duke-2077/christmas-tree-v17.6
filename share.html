@@ -282,7 +282,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
             if (!hint) return;
             const modeName = STATE.mode === 'TREE' ? '聚合 (圣诞树)' : (STATE.mode === 'SCATTER' ? '散开 (星云)' : '抓取照片');
             const tip = (typeof IS_MOBILE !== 'undefined' && IS_MOBILE) ? ' · 拖动旋转 / 双指缩放' : '';
-            const cam = handLandmarker ? (typeof camHint === 'function' ? camHint() : '') : ' · 点「开启手势」用摄像头控制';
+            const cam = handLandmarker ? (typeof camHint === 'function' ? camHint() : '') : (window.IS_MOBILE ? ' · 点「镜头」用手势控制' : ' · 点「开启手势」用摄像头控制');
             const text = '状态: ' + modeName + tip + cam;
             if (hint.innerText !== text) hint.innerText = text;
         }
@@ -294,25 +294,23 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         }
 
         window.triggerPhotoGrab=()=> { 
-            let cp=null,md=Infinity; 
-            STATE.focusType=Math.floor(Math.random()*4); 
-            particleSystem.filter(p=>p.type==='PHOTO').forEach(p=>{ 
-                p.mesh.updateMatrixWorld(); 
-                const pos=new THREE.Vector3(); 
-                p.mesh.getWorldPosition(pos); 
-                const sp=pos.project(camera); 
-                const d=Math.hypot(sp.x,sp.y); 
-                if(sp.z<1 && d<CONFIG.interaction.grabRadius){
-                    if(d<md){md=d;cp=p.mesh;}
-                } 
-            }); 
-            
-            if(cp){
-                setMode('FOCUS'); 
-                STATE.focusTarget=cp; 
-            } else {
-                setMode('SCATTER');
-            }
+            const photos=particleSystem.filter(p=>p.type==='PHOTO');
+            if(!photos.length){ setMode('SCATTER'); return; }
+            STATE.focusType=Math.floor(Math.random()*4);
+            let best=null,bd=Infinity,bestAny=null,bad=Infinity;
+            photos.forEach(p=>{
+                p.mesh.updateMatrixWorld();
+                const pos=new THREE.Vector3(); p.mesh.getWorldPosition(pos);
+                const sp=pos.project(camera);
+                const d=Math.hypot(sp.x,sp.y);
+                if(sp.z<1){
+                    if(d<bad){bad=d;bestAny=p.mesh;}
+                    if(p.mesh!==STATE.focusTarget && d<bd){bd=d;best=p.mesh;}
+                }
+            });
+            const target=best||bestAny;
+            if(target){ setMode('FOCUS'); STATE.focusTarget=target; }
+            else { setMode('SCATTER'); }
         };
         
         window.startRotate=(d)=> { if(d==='up')manualRotateState.x=-1; if(d==='down')manualRotateState.x=1; if(d==='left')manualRotateState.y=-1; if(d==='right')manualRotateState.y=1; };
@@ -697,7 +695,7 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             bind('mb-tree', () => window.setMode('TREE'));
             bind('mb-scatter', () => window.setMode('SCATTER'));
             bind('mb-grab', () => window.triggerPhotoGrab());
-            bind('mb-cam', () => window.toggleCameraDisplay());
+            bind('mb-cam', () => { if (handLandmarker) { window.toggleCameraDisplay(); } else { window.startGesture(); } });
             bind('mb-settings', () => { if (window.__sheet) window.__sheet(!window.__sheetOpen); });
 
             const unlock = () => {
