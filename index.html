@@ -341,14 +341,13 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
             refreshHint();
         }
 
+        let grabIndex=-1;
         window.triggerPhotoGrab=()=> { 
             const photos=particleSystem.filter(p=>p.type==='PHOTO');
             if(!photos.length){ setMode('SCATTER'); return; }
-            STATE.focusType=Math.floor(Math.random()*4);
-            const last=STATE.focusTarget;
-            const pool=photos.filter(p=>p.mesh!==last);
-            const src=pool.length?pool:photos;
-            const target=src[Math.floor(Math.random()*src.length)].mesh;
+            STATE.focusType=0;
+            grabIndex=(grabIndex+1)%photos.length;
+            const target=photos[grabIndex].mesh;
             setMode('FOCUS'); STATE.focusTarget=target;
         };
         
