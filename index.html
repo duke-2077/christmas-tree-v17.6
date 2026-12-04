@@ -264,7 +264,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                     ensureExportMusic();
                     bgmAudio.preload = 'auto';
                     updatePlayBtnUI(false);
-                    const tryPlay = () => { bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => { showMusicTip(); }); };
+                    const tryPlay = () => { bgmAudio.play().then(() => { musicWanted = true; isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => { showMusicTip(); }); };
                     tryPlay();
                     bgmAudio.addEventListener('loadeddata', tryPlay, { once: true });
                     bgmAudio.addEventListener('canplay', tryPlay, { once: true });
@@ -292,12 +292,36 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
             const m=EXPORTED_DATA.music;
             bgmAudio.src = m.indexOf('data:')===0 ? URL.createObjectURL(dataURLtoBlob(m)) : m;
         }
-        window.toggleMusicPlay=()=> { ensureExportMusic(); if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
-        window.replayMusic=()=> { ensureExportMusic(); if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
+        window.toggleMusicPlay=()=> { ensureExportMusic(); if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ musicWanted=false; bgmAudio.pause(); isMusicPlaying=false; } else { musicWanted=true; bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
+        window.replayMusic=()=> { ensureExportMusic(); if(!bgmAudio.src) return; musicWanted=true; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
         window.updateVolume=(v)=> { bgmAudio.volume=v/100; };
         function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
         function showMusicTip() { if (isMusicPlaying) return; let d = document.getElementById('music-tip'); if (!d) { d = document.createElement('div'); d.id = 'music-tip'; d.textContent = '轻触屏幕，开启音乐'; d.style.cssText = 'position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:120;padding:8px 16px;border-radius:20px;background:rgba(0,0,0,.55);border:1px solid rgba(212,175,55,.5);color:#fceea7;font-size:13px;letter-spacing:1px;pointer-events:none;'; document.body.appendChild(d); } d.style.display = 'block'; }
         function hideMusicTip() { const d = document.getElementById('music-tip'); if (d) d.style.display = 'none'; }
+
+        // 音乐守护：手机浏览器在切后台/静置/省电时会偷偷暂停或卡住音频，这里自动续上
+        let musicWanted = false;
+        function startMusic() {
+            musicWanted = true;
+            const p = bgmAudio.play();
+            if (p && p.then) p.then(() => { isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => {});
+        }
+        function musicWatchdog() {
+            if (!musicWanted) return;
+            if (document.hidden) return;
+            if (!bgmAudio.src) return;
+            if (bgmAudio.paused) { bgmAudio.play().catch(() => {}); return; }
+            // 播放进度长时间不前进视为卡住
+            if (bgmAudio.currentTime === musicLastTime) {
+                musicStall++;
+                if (musicStall >= 2) { musicStall = 0; try { bgmAudio.load(); } catch (e) {} bgmAudio.play().catch(() => {}); }
+            } else { musicStall = 0; }
+            musicLastTime = bgmAudio.currentTime;
+        }
+        let musicLastTime = -1, musicStall = 0;
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && musicWanted) bgmAudio.play().catch(() => {}); });
+        ['stalled', 'error', 'suspend'].forEach(n => bgmAudio.addEventListener(n, () => { if (musicWanted && !document.hidden) setTimeout(() => { bgmAudio.play().catch(() => {}); }, 400); }));
+        setInterval(musicWatchdog, 3000);
 
         window.updateRotationSpeed=(v)=> { CONFIG.interaction.rotationSpeed = parseFloat(v); };
         
@@ -720,7 +744,7 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
 
             const unlock = () => {
                 try { ensureExportMusic(); } catch (e) {}
-                if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => {});
+                if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { musicWanted = true; isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => {});
                 document.removeEventListener('pointerdown', unlock);
             };
             document.addEventListener('pointerdown', unlock);
