@@ -250,11 +250,21 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 await initDB();
                 if(!EXPORTED_DATA) loadTextConfig();
                 
-                const ps=await loadPhotosFromDB(); 
-                if(ps?.length>0){ photoMeshGroup.clear(); particleSystem=particleSystem.filter(p=>p.type!=='PHOTO'); ps.forEach(i=>createPhotoTexture(i.data, i.id)); } 
+                if (EXPORTED_DATA && EXPORTED_DATA.photos && EXPORTED_DATA.photos.length) {
+                    const queue = EXPORTED_DATA.photos.slice();
+                    const step = () => { const it = queue.shift(); if (!it) return; createPhotoTexture(it.data || it.url, it.id); setTimeout(step, 80); };
+                    setTimeout(step, 250);
+                } else {
+                    const ps=await loadPhotosFromDB(); 
+                    if(ps?.length>0){ photoMeshGroup.clear(); particleSystem=particleSystem.filter(p=>p.type!=='PHOTO'); ps.forEach(i=>createPhotoTexture(i.data, i.id)); }
+                }
                 
-                const ms=await loadMusicFromDB(); 
-                if(ms){ bgmAudio.src=URL.createObjectURL(ms); if(EXPORTED_DATA) { document.body.addEventListener('click', () => { if(!isMusicPlaying) toggleMusicPlay(); }, { once: true }); } updatePlayBtnUI(false); } 
+                if (EXPORTED_DATA && EXPORTED_DATA.music) {
+                    updatePlayBtnUI(false);
+                } else {
+                    const ms=await loadMusicFromDB(); 
+                    if(ms){ bgmAudio.src=URL.createObjectURL(ms); updatePlayBtnUI(false); }
+                }
             } catch(e){console.warn(e);}
             
             initDraggableTitle();
@@ -270,8 +280,13 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         window.updateTextConfig=()=> { const k=document.getElementById('font-select').value, l1=document.getElementById('input-line1').value, l2=document.getElementById('input-line2').value, s=document.getElementById('slider-fontsize').value, c=document.getElementById('color-picker').value; localStorage.setItem('v16_text_config',JSON.stringify({fontKey:k,line1:l1,line2:l2,size:s,color:c})); applyTextConfig(k,l1,l2,s,c); };
         function applyTextConfig(k,l1,l2,s,c) { const st=FONT_STYLES[k]||FONT_STYLES['style1']; const t1=document.getElementById('display-line1'), t2=document.getElementById('display-line2'), ct=document.getElementById('title-container'); ct.style.fontFamily=st.font; t1.innerText=l1; t2.innerText=l2; t1.style.letterSpacing=st.spacing; t2.style.letterSpacing=st.spacing; t1.style.textShadow=st.shadow; t2.style.textShadow=st.shadow; t1.style.textTransform=st.transform; t2.style.textTransform=st.transform; t1.style.color=c; t2.style.color=c; const fk=(window.IS_MOBILE)?0.34:0.48; t1.style.fontSize=(fk*s)+"px"; t2.style.fontSize=(fk*s)+"px"; }
         
-        window.toggleMusicPlay=()=> { if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
-        window.replayMusic=()=> { if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
+        function ensureExportMusic(){
+            if(!EXPORTED_DATA || !EXPORTED_DATA.music || bgmAudio.src) return;
+            const m=EXPORTED_DATA.music;
+            bgmAudio.src = m.indexOf('data:')===0 ? URL.createObjectURL(dataURLtoBlob(m)) : m;
+        }
+        window.toggleMusicPlay=()=> { ensureExportMusic(); if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
+        window.replayMusic=()=> { ensureExportMusic(); if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
         window.updateVolume=(v)=> { bgmAudio.volume=v/100; };
         function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
 
@@ -695,6 +710,7 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             bind('mb-settings', () => { if (window.__sheet) window.__sheet(!window.__sheetOpen); });
 
             const unlock = () => {
+                try { ensureExportMusic(); } catch (e) {}
                 if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(() => {});
                 document.removeEventListener('pointerdown', unlock);
             };
