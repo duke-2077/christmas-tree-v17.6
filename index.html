@@ -260,7 +260,14 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 }
                 
                 if (EXPORTED_DATA && EXPORTED_DATA.music) {
+                    // 打开就尝试自动播放；被浏览器策略拦下时，第一次点屏幕再响
+                    ensureExportMusic();
+                    bgmAudio.preload = 'auto';
                     updatePlayBtnUI(false);
+                    const tryPlay = () => { bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => { showMusicTip(); }); };
+                    tryPlay();
+                    bgmAudio.addEventListener('loadeddata', tryPlay, { once: true });
+                    bgmAudio.addEventListener('canplay', tryPlay, { once: true });
                 } else {
                     const ms=await loadMusicFromDB(); 
                     if(ms){ bgmAudio.src=URL.createObjectURL(ms); updatePlayBtnUI(false); }
@@ -289,6 +296,8 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         window.replayMusic=()=> { ensureExportMusic(); if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
         window.updateVolume=(v)=> { bgmAudio.volume=v/100; };
         function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
+        function showMusicTip() { if (isMusicPlaying) return; let d = document.getElementById('music-tip'); if (!d) { d = document.createElement('div'); d.id = 'music-tip'; d.textContent = '轻触屏幕，开启音乐'; d.style.cssText = 'position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:120;padding:8px 16px;border-radius:20px;background:rgba(0,0,0,.55);border:1px solid rgba(212,175,55,.5);color:#fceea7;font-size:13px;letter-spacing:1px;pointer-events:none;'; document.body.appendChild(d); } d.style.display = 'block'; }
+        function hideMusicTip() { const d = document.getElementById('music-tip'); if (d) d.style.display = 'none'; }
 
         window.updateRotationSpeed=(v)=> { CONFIG.interaction.rotationSpeed = parseFloat(v); };
         
@@ -711,7 +720,7 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
 
             const unlock = () => {
                 try { ensureExportMusic(); } catch (e) {}
-                if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(() => {});
+                if (bgmAudio && bgmAudio.src) bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); hideMusicTip(); }).catch(() => {});
                 document.removeEventListener('pointerdown', unlock);
             };
             document.addEventListener('pointerdown', unlock);
