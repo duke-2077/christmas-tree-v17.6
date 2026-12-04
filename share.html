@@ -669,6 +669,11 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
                         pinch = d;
                     }
                 }, { passive: true });
+                surface.addEventListener('wheel', e => {
+                    if (!camera) return;
+                    e.preventDefault();
+                    camera.position.z = Math.max(26, Math.min(88, camera.position.z + e.deltaY * 0.03));
+                }, { passive: false });
                 const release = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0; };
                 ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => surface.addEventListener(n, release));
             }
